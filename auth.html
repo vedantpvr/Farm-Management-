@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Farm Diary - Sign In</title>
+    
+    <!-- Firebase CDN -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'farm-green': '#22c55e',
+                        'farm-dark': '#15803d',
+                        'farm-light': '#dcfce7'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .auth-container {
+            background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
+            min-height: 100vh;
+        }
+        .form-transition {
+            transition: all 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="auth-container">
+    <div class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+        <div class="max-w-md w-full space-y-8">
+            <!-- Logo and Header -->
+            <div class="text-center">
+                <img class="mx-auto h-16 w-auto" src="assets/imgs/logo.png" alt="Farm Diary Logo" onerror="this.style.display='none'">
+                <h2 class="mt-6 text-3xl font-bold text-gray-900">Farm Diary</h2>
+                <p class="mt-2 text-sm text-gray-600" id="auth-subtitle">
+                    Sign in to manage your farm
+                </p>
+            </div>
+
+            <!-- Auth Form Container -->
+            <div class="bg-white rounded-lg shadow-xl p-8">
+                <!-- Toggle Buttons -->
+                <div class="flex mb-6 bg-gray-100 rounded-lg p-1">
+                    <button id="signin-tab" class="flex-1 py-2 px-4 text-sm font-medium rounded-md transition-all duration-200 bg-farm-green text-white">
+                        Sign In
+                    </button>
+                    <button id="signup-tab" class="flex-1 py-2 px-4 text-sm font-medium rounded-md transition-all duration-200 text-gray-500 hover:text-gray-700">
+                        Sign Up
+                    </button>
+                </div>
+
+                <!-- Sign In Form -->
+                <form id="signin-form" class="space-y-6 form-transition">
+                    <div>
+                        <label for="signin-email" class="block text-sm font-medium text-gray-700">Email address</label>
+                        <input id="signin-email" name="email" type="email" required 
+                               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-farm-green focus:border-farm-green">
+                    </div>
+                    <div>
+                        <label for="signin-password" class="block text-sm font-medium text-gray-700">Password</label>
+                        <input id="signin-password" name="password" type="password" required 
+                               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-farm-green focus:border-farm-green">
+                    </div>
+                    <div>
+                        <button type="submit" 
+                                class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-farm-green hover:bg-farm-dark focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-farm-green transition-colors duration-200">
+                            <span id="signin-btn-text">Sign in</span>
+                            <svg id="signin-spinner" class="hidden animate-spin -mr-1 ml-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Sign Up Form -->
+                <form id="signup-form" class="space-y-6 form-transition hidden">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label for="signup-firstname" class="block text-sm font-medium text-gray-700">First name</label>
+                            <input id="signup-firstname" name="firstname" type="text" required 
+                                   class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-farm-green focus:border-farm-green">
+                        </div>
+                        <div>
+                            <label for="signup-lastname" class="block text-sm font-medium text-gray-700">Last name</label>
+                            <input id="signup-lastname" name="lastname" type="text" required 
+                                   class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-farm-green focus:border-farm-green">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="signup-email" class="block text-sm font-medium text-gray-700">Email address</label>
+                        <input id="signup-email" name="email" type="email" required 
+                               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-farm-green focus:border-farm-green">
+                    </div>
+                    <div>
+                        <label for="signup-password" class="block text-sm font-medium text-gray-700">Password</label>
+                        <input id="signup-password" name="password" type="password" required 
+                               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-farm-green focus:border-farm-green">
+                        <p class="mt-1 text-xs text-gray-500">Password must be at least 6 characters long</p>
+                    </div>
+                    <div>
+                        <label for="signup-confirm-password" class="block text-sm font-medium text-gray-700">Confirm password</label>
+                        <input id="signup-confirm-password" name="confirm-password" type="password" required 
+                               class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-farm-green focus:border-farm-green">
+                    </div>
+                    <div>
+                        <button type="submit" 
+                                class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-farm-green hover:bg-farm-dark focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-farm-green transition-colors duration-200">
+                            <span id="signup-btn-text">Create account</span>
+                            <svg id="signup-spinner" class="hidden animate-spin -mr-1 ml-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Error/Success Messages -->
+                <div id="auth-message" class="mt-4 hidden">
+                    <div id="auth-message-content" class="px-4 py-3 rounded-md text-sm"></div>
+                </div>
+
+                <!-- Divider -->
+                <div class="mt-6">
+                    <div class="relative">
+                        <div class="absolute inset-0 flex items-center">
+                            <div class="w-full border-t border-gray-300"></div>
+                        </div>
+                        <div class="relative flex justify-center text-sm">
+                            <span class="px-2 bg-white text-gray-500">Continue without account</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Demo Mode Button -->
+                <div class="mt-6">
+                    <button id="demo-mode-btn" 
+                            class="w-full flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-farm-green transition-colors duration-200">
+                        Try Demo Mode
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col space-y-2"></div>
+
+    <script type="module">
+        import authService from './auth.js';
+
+        // DOM Elements
+        const signinTab = document.getElementById('signin-tab');
+        const signupTab = document.getElementById('signup-tab');
+        const signinForm = document.getElementById('signin-form');
+        const signupForm = document.getElementById('signup-form');
+        const authSubtitle = document.getElementById('auth-subtitle');
+        const authMessage = document.getElementById('auth-message');
+        const authMessageContent = document.getElementById('auth-message-content');
+        const demoModeBtn = document.getElementById('demo-mode-btn');
+
+        // Check if user is already authenticated
+        authService.addAuthStateListener((user) => {
+            if (user) {
+                // Redirect to main app entry point
+                window.location.href = 'todays_work.html';
+            }
+        });
+
+        // Tab switching
+        signinTab.addEventListener('click', () => switchToSignIn());
+        signupTab.addEventListener('click', () => switchToSignUp());
+
+        function switchToSignIn() {
+            signinTab.className = 'flex-1 py-2 px-4 text-sm font-medium rounded-md transition-all duration-200 bg-farm-green text-white';
+            signupTab.className = 'flex-1 py-2 px-4 text-sm font-medium rounded-md transition-all duration-200 text-gray-500 hover:text-gray-700';
+            signinForm.classList.remove('hidden');
+            signupForm.classList.add('hidden');
+            authSubtitle.textContent = 'Sign in to manage your farm';
+            clearMessage();
+        }
+
+        function switchToSignUp() {
+            signupTab.className = 'flex-1 py-2 px-4 text-sm font-medium rounded-md transition-all duration-200 bg-farm-green text-white';
+            signinTab.className = 'flex-1 py-2 px-4 text-sm font-medium rounded-md transition-all duration-200 text-gray-500 hover:text-gray-700';
+            signupForm.classList.remove('hidden');
+            signinForm.classList.add('hidden');
+            authSubtitle.textContent = 'Create your farm account';
+            clearMessage();
+        }
+
+        // Form submissions
+        signinForm.addEventListener('submit', handleSignIn);
+        signupForm.addEventListener('submit', handleSignUp);
+        demoModeBtn.addEventListener('click', handleDemoMode);
+
+        async function handleSignIn(e) {
+            e.preventDefault();
+            const email = document.getElementById('signin-email').value;
+            const password = document.getElementById('signin-password').value;
+
+            setLoading('signin', true);
+            clearMessage();
+
+            const result = await authService.signIn(email, password);
+            
+            setLoading('signin', false);
+
+            if (result.success) {
+                showMessage(result.message, 'success');
+                // Redirect will happen via auth state listener
+            } else {
+                showMessage(result.message, 'error');
+            }
+        }
+
+        async function handleSignUp(e) {
+            e.preventDefault();
+            const firstName = document.getElementById('signup-firstname').value;
+            const lastName = document.getElementById('signup-lastname').value;
+            const email = document.getElementById('signup-email').value;
+            const password = document.getElementById('signup-password').value;
+            const confirmPassword = document.getElementById('signup-confirm-password').value;
+
+            // Validate passwords match
+            if (password !== confirmPassword) {
+                showMessage('Passwords do not match', 'error');
+                return;
+            }
+
+            setLoading('signup', true);
+            clearMessage();
+
+            const result = await authService.signUp(email, password, firstName, lastName);
+            
+            setLoading('signup', false);
+
+            if (result.success) {
+                showMessage(result.message, 'success');
+                // Redirect will happen via auth state listener
+            } else {
+                showMessage(result.message, 'error');
+            }
+        }
+
+        function handleDemoMode() {
+            // Redirect to demo mode (existing functionality)
+            window.location.href = 'fields_list.html';
+        }
+
+        function setLoading(form, isLoading) {
+            const btnText = document.getElementById(`${form}-btn-text`);
+            const spinner = document.getElementById(`${form}-spinner`);
+            const submitBtn = document.querySelector(`#${form}-form button[type="submit"]`);
+
+            if (isLoading) {
+                btnText.textContent = form === 'signin' ? 'Signing in...' : 'Creating account...';
+                spinner.classList.remove('hidden');
+                submitBtn.disabled = true;
+                submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                btnText.textContent = form === 'signin' ? 'Sign in' : 'Create account';
+                spinner.classList.add('hidden');
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function showMessage(message, type) {
+            const bgColor = type === 'success' ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-800 border-red-200';
+            authMessageContent.className = `px-4 py-3 rounded-md text-sm border ${bgColor}`;
+            authMessageContent.textContent = message;
+            authMessage.classList.remove('hidden');
+        }
+
+        function clearMessage() {
+            authMessage.classList.add('hidden');
+        }
+
+        // Show toast notification
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-green-500' : type === 'error' ? 'bg-red-500' : 'bg-blue-500';
+            toast.className = `${bgColor} text-white px-4 py-2 rounded-lg shadow-lg text-sm transform transition-all duration-300 translate-x-full`;
+            toast.textContent = message;
+            
+            document.getElementById('toast-container').appendChild(toast);
+            
+            // Animate in
+            setTimeout(() => toast.classList.remove('translate-x-full'), 100);
+            
+            // Remove after delay
+            setTimeout(() => {
+                toast.classList.add('translate-x-full');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+    </script>
+</body>
+</html>

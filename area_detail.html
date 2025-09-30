@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Farm Planning Assistant</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    
+    <!-- Firebase CDN -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style type="text/tailwindcss">
+        @theme {
+            --color-primary: #047857;
+            --color-secondary: #8C5E3C;
+            --color-accent: #B38600;
+            --color-surface: #FFFFFF;
+            --color-background: #F8FAFC;
+            --color-error: #DC2626;
+            --text-display-lg: 1.75rem;
+            --text-display-lg--line-height: 2.25rem;
+            --text-display-md: 1.25rem;
+            --text-display-md--line-height: 1.75rem;
+            --text-display-sm: 0.875rem;
+            --text-display-sm--line-height: 1.375rem;
+            --border-radius-sm: 8px;
+            --border-radius-md: 16px;
+            --border-radius-lg: 24px;
+            --spacing-xs: 0.25rem;
+            --spacing-sm: 0.5rem;
+            --spacing-md: 1rem;
+            --spacing-lg: 1.5rem;
+            --spacing-xl: 2rem;
+        }
+    </style>
+    <script src="app.js"></script>
+    <script src="app_data.js"></script>
+    
+    <!-- Auth Service Scripts -->
+    <script type="module">
+        // Import and initialize auth service for global access
+  import authService from './auth.js';
+  import dataSyncUtils from './data-sync-utils.js';
+        
+        // Make services available globally
+        window.authService = authService;
+        window.firestoreService = firestoreService;
+        window.dataSyncUtils = dataSyncUtils;
+        
+        // Ensure window.Auth is available for UserUtils compatibility
+        window.Auth = {
+            getCurrentUser: () => authService.getCurrentUser(),
+            signOut: () => authService.signOut(),
+            signIn: (email, password) => authService.signIn(email, password),
+            signUp: (email, password, firstName, lastName) => authService.signUp(email, password, firstName, lastName),
+            isAuthenticated: () => authService.isAuthenticated(),
+            addAuthStateListener: (callback) => authService.addAuthStateListener(callback),
+            updateUserProfile: (updates) => authService.updateUserProfile(updates),
+            initialize: () => authService.initialize()
+        };
+        
+    (async () => {
+      const authInitialized = await authService.initialize();
+      console.log('Auth initialized:', authInitialized);
+
+      dataSyncUtils.initialize(authService);
+      await dataSyncUtils.enhanceUserUtils();
+      authService.addAuthStateListener((user) => { if (user) dataSyncUtils.triggerManualSync(); });
+    })();
+    </script>
+</head>
+
+<body class="bg-background min-h-screen text-gray-800">
+
+    <!-- Top nav -->
+    <header class="bg-surface px-6 py-4 flex justify-between items-center border-b shadow-sm">
+        <div class="flex items-center gap-3">
+            <button id="mobileMenuBtn" class="md:hidden p-2 rounded-lg hover:bg-gray-100 focus:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Open Menu" aria-expanded="false">
+                <i data-lucide="menu" class="w-6 h-6"></i>
+            </button>
+            <div class="flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 400 400" aria-hidden="true" focusable="false" class="w-8 h-8">
+                    <!-- Minimalist diary page -->
+                    <rect x="70" y="40" width="260" height="320" rx="20" fill="#FFFFFF" stroke="#2E7D32" stroke-width="8" stroke-linejoin="round"/>
+                    <!-- Header bar (calendar/diary header) -->
+                    <rect x="70" y="40" width="260" height="64" rx="12" fill="#D9A441"/>
+                    <!-- Diary entry lines -->
+                    <line x1="100" y1="128" x2="320" y2="128" stroke="#2E7D32" stroke-width="8" stroke-linecap="round"/>
+                    <line x1="100" y1="176" x2="260" y2="176" stroke="#2E7D32" stroke-width="8" stroke-linecap="round"/>
+                    <line x1="100" y1="224" x2="300" y2="224" stroke="#2E7D32" stroke-width="8" stroke-linecap="round"/>
+                    <!-- Stylized leaf (represents farm/nature) overlapping the page -->
+                    <path d="M270 170
+                             C320 170 370 230 330 290
+                             C310 330 260 360 230 335
+                             C200 305 210 250 270 170 Z"
+                          fill="#2E7D32"/>
+                    <!-- Central vein on the leaf (simple, high-contrast) -->
+                    <path d="M268 182
+                             C292 210 280 250 254 286"
+                          fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                    <!-- Small ochre accent (stem/connection to planner) -->
+                    <circle cx="280" cy="236" r="8" fill="#D9A441"/>
+                    <!-- Clean outline accent to ensure scale legibility -->
+                    <path d="M230 335
+                             C260 360 310 338 330 290
+                             C370 230 320 170 270 170"
+                          fill="none" stroke="#2E7D32" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+                </svg>
+                <h1 class="text-display-lg font-bold text-primary">Farm Assistant</h1>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <!-- Import/Export buttons -->
+            <button id="importAppData" class="text-sm px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 focus:bg-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition">Import App Data</button>
+            <button id="exportAppData" class="text-sm px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 focus:bg-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition">Export App Data</button>
+            <input type="file" id="importFile" accept="application/json" class="hidden" />
+
+            <button id="userProfileButton"
+                class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 focus:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
+                aria-label="User profile" aria-expanded="false" aria-controls="userProfilePopover">
+                <div id="userAvatar"
+                    class="w-8 h-8 bg-primary text-white rounded-xl flex items-center justify-center text-sm font-medium">
+                </div>
+                <div class="hidden sm:block">
+                    <div id="userName" class="text-sm font-medium text-gray-700"></div>
+                </div>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400"></i>
+            </button>
+        </div>
+    </header>
+
+    <a href="#pageContent" class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 bg-white px-3 py-1 rounded shadow-lg z-50">Skip to main content</a>
+
+    <!-- User Profile Popover -->
+    <div id="userProfilePopover"
+        class="absolute top-16 right-6 bg-white border border-gray-200 rounded-lg shadow-lg p-4 w-64 z-50 hidden">
+        <div class="flex items-center gap-3 mb-4 pb-3 border-b border-gray-100">
+            <div id="popoverUserAvatar"
+                class="w-8 h-8 bg-primary text-white rounded-xl flex items-center justify-center text-sm font-medium">
+            </div>
+            <div>
+                <div id="popoverUserName" class="font-medium text-gray-900"></div>
+                <div id="popoverUserEmail" class="text-xs text-gray-500"></div>
+            </div>
+        </div>
+        <div class="space-y-2">
+            <button id="signOutButton"
+                class="w-full flex items-center text-sm gap-2 px-3 py-2 text-left text-error hover:bg-red-50 focus:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-error rounded-md transition-colors">
+                <i data-lucide="log-out" class="w-4 h-4"></i>
+                Sign Out
+            </button>
+        </div>
+    </div>
+
+    <!-- Layout wrapper -->
+    <div class="flex">
+
+        <!-- Mobile sidebar overlay -->
+        <div id="mobileOverlay" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-40 hidden md:hidden"></div>
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-50 w-64 bg-surface hidden md:block transition-transform duration-300 border-r shadow-sm md:shadow-none">
+            <nav class="p-4 space-y-2 pt-6" role="navigation" id="sideNav">
+                <!-- Navigation items -->
+                <a href="onboarding.html"
+                    class="flex items-center gap-3 px-3 py-2 text-gray-700 hover:text-primary hover:bg-gray-50 focus:text-primary focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg transition-colors">
+                    <i data-lucide="compass" class="w-5 h-5"></i>
+                    <span class="font-medium">Getting Started</span>
+                </a>
+                <a href="todays_work.html"
+                    class="flex items-center gap-3 px-3 py-2 text-gray-700 hover:text-primary hover:bg-gray-50 focus:text-primary focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg transition-colors">
+                    <i data-lucide="sunrise" class="w-5 h-5"></i>
+                    <span class="font-medium">Today's Work</span>
+                </a>
+                <a href="fields_list.html"
+                    class="flex items-center gap-3 px-3 py-2 text-gray-700 hover:text-primary hover:bg-gray-50 focus:text-primary focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg transition-colors">
+                    <i data-lucide="map" class="w-5 h-5"></i>
+                    <span class="font-medium">My Fields</span>
+                </a>
+                <a href="area_detail.html"
+                    class="flex items-center gap-3 px-3 py-2 text-primary bg-primary/5 focus:text-primary focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg transition-colors font-semibold">
+                    <i data-lucide="map-pin" class="w-5 h-5"></i>
+                    <span class="font-medium">Area Details</span>
+                </a>
+                <a href="calendar.html"
+                    class="flex items-center gap-3 px-3 py-2 text-gray-700 hover:text-primary hover:bg-gray-50 focus:text-primary focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg transition-colors">
+                    <i data-lucide="calendar" class="w-5 h-5"></i>
+                    <span class="font-medium">Calendar</span>
+                </a>
+                <a href="logbook.html"
+                    class="flex items-center gap-3 px-3 py-2 text-gray-700 hover:text-primary hover:bg-gray-50 focus:text-primary focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg transition-colors">
+                    <i data-lucide="book-open" class="w-5 h-5"></i>
+                    <span class="font-medium">Logbook</span>
+                </a>
+                <a href="library.html"
+                    class="flex items-center gap-3 px-3 py-2 text-gray-700 hover:text-primary hover:bg-gray-50 focus:text-primary focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg transition-colors">
+                    <i data-lucide="book" class="w-5 h-5"></i>
+                    <span class="font-medium">Crop Library</span>
+                </a>
+                <a href="settings.html"
+                    class="flex items-center gap-3 px-3 py-2 text-gray-700 hover:text-primary hover:bg-gray-50 focus:text-primary focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg transition-colors">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                    <span class="font-medium">Settings</span>
+                </a>
+            </nav>
+        </aside>
+
+        <!-- Content Area -->
+        <main class="flex-1 p-6 overflow-y-auto h-[calc(100vh-4rem)] bg-background" id="pageContent" role="main">
+            
+<div class="max-w-7xl mx-auto space-y-6">
+  <!-- Header Section -->
+  <div class="bg-surface rounded-lg border p-6">
+    <div class="flex items-start justify-between mb-4">
+      <div class="flex items-center gap-3">
+        <button onclick="funNavigateToField()" class="p-2 rounded-lg hover:bg-gray-100 focus:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors" aria-label="Go back to field">
+          <i data-lucide="arrow-left" class="w-5 h-5 text-gray-600"></i>
+        </button>
+        <div>
+          <h1 id="areaName" class="text-[1.75rem] leading-[2.25rem] font-bold text-gray-900"></h1>
+          <p id="fieldBreadcrumb" class="text-sm text-gray-600 mt-1"></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="applyPresetUpdatesBtn" class=" px-4 py-2 bg-accent text-white rounded text-sm font-medium hover:bg-accent/90 focus:bg-accent/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors">
+          <i data-lucide="refresh-cw" class="w-4 h-4 mr-2 inline"></i>
+          Apply Preset Updates
+        </button>
+        <button id="markAllWateredBtn" class=" px-4 py-2 bg-secondary text-white rounded text-sm font-medium hover:bg-secondary/90 focus:bg-secondary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary transition-colors">
+          <i data-lucide="droplets" class="w-4 h-4 mr-2 inline"></i>
+          Mark All Watered
+        </button>
+        <button id="addCropBtn" class="px-4 py-2 bg-primary text-white rounded text-sm font-medium hover:bg-primary/90 focus:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors">
+          <i data-lucide="plus" class="w-4 h-4 mr-2 inline"></i>
+          Add Crop
+        </button>
+      </div>
+    </div>
+    
+    <!-- Area Stats -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="bg-primary/5 rounded-lg p-4">
+        <div class="text-sm font-medium text-gray-600">Area Size</div>
+        <div id="areaSize" class="text-[1.25rem] leading-[1.75rem] font-semibold text-gray-900 mt-1"></div>
+      </div>
+      <div class="bg-secondary/5 rounded-lg p-4">
+        <div class="text-sm font-medium text-gray-600">Crop Instances</div>
+        <div id="cropInstanceCount" class="text-[1.25rem] leading-[1.75rem] font-semibold text-gray-900 mt-1">0</div>
+      </div>
+      <div class="bg-accent/5 rounded-lg p-4">
+        <div class="text-sm font-medium text-gray-600">Pending Tasks</div>
+        <div id="pendingTaskCount" class="text-[1.25rem] leading-[1.75rem] font-semibold text-gray-900 mt-1">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Crop Instances List -->
+  <div class="bg-surface rounded-lg border">
+    <div class="p-6 border-b">
+      <h2 class="text-[1.25rem] leading-[1.75rem] font-semibold text-gray-900">Crops in this Area</h2>
+      <p class="text-sm text-gray-600 mt-1">Manage individual crop instances and their tasks</p>
+    </div>
+    
+    <!-- Empty State -->
+    <div id="emptyCropsState" class="hidden p-8 text-center">
+      <div class="w-16 h-16 bg-primary/10 rounded-xl flex items-center justify-center mx-auto mb-4">
+        <i data-lucide="sprout" class="w-8 h-8 text-primary"></i>
+      </div>
+      <h3 class="text-[1.25rem] leading-[1.75rem] font-semibold text-gray-900 mb-2">No Crops Yet</h3>
+      <p class="text-gray-600 mb-6 max-w-3xl mx-auto">Start by adding your first crop to this area. You can choose from our library or create a custom crop.</p>
+      <img src="https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=400&h=200&fit=crop" alt="Example intercropping layout" class="w-full max-w-3xl mx-auto rounded-lg mb-4 opacity-75">
+      <button onclick="funOpenAddCropDrawer()" class="px-6 py-3 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary/90 focus:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors">
+        <i data-lucide="plus" class="w-4 h-4 mr-2 inline"></i>
+        Add Crop
+      </button>
+    </div>
+    
+    <!-- Crop Instance Cards -->
+    <div id="cropInstancesList" class="p-6 space-y-4">
+      <!-- Dynamic crop instances will be inserted here -->
+    </div>
+  </div>
+</div>
+
+<!-- Drawer Backdrop -->
+<div id="drawerBackdrop" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-[60] hidden"></div>
+
+<!-- Add Crop Drawer -->
+<div id="addCropDrawer" class="fixed inset-y-0 right-0 z-[70] w-full sm:w-96 bg-white shadow-xl transform translate-x-full transition-transform duration-300 hidden">
+  <div class="flex flex-col h-full">
+    <!-- Drawer Header -->
+    <div class="flex items-center justify-between p-4 border-b border-gray-200">
+      <h2 id="drawerTitle" class="text-[1.25rem] leading-[1.75rem] font-semibold text-gray-900">Add Crop to Area</h2>
+      <button 
+        id="closeAddCropDrawer"
+        onclick="funCloseAddCropDrawer()"
+        class="p-2 text-gray-400 hover:text-gray-600 focus:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
+        aria-label="Close drawer"
+      >
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Drawer Content -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-4">
+      <!-- Crop Selection -->
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-2">Choose Crop Type</label>
+        <div class="space-y-2">
+          <label class="flex items-center">
+            <input type="radio" name="cropType" value="library" checked class="text-primary focus:ring-primary">
+            <span class="ml-2 text-sm">From Library</span>
+          </label>
+          <label class="flex items-center">
+            <input type="radio" name="cropType" value="custom" class="text-primary focus:ring-primary">
+            <span class="ml-2 text-sm">Create Custom Crop</span>
+          </label>
+        </div>
+      </div>
+      
+      <!-- Library Crop Selection -->
+      <div id="libraryCropSection">
+        <label for="libraryCropSearch" class="block text-sm font-medium text-gray-700 mb-2">Search Library Crops</label>
+        <div class="relative">
+          <input type="text" id="libraryCropSearch" placeholder="Search by name (English/Tamil)..." 
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary">
+          <i data-lucide="search" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+        </div>
+        
+        <div id="libraryCropsList" class="mt-3 space-y-2 max-h-48 overflow-y-auto">
+          <!-- Dynamic library crops will be inserted here -->
+        </div>
+      </div>
+      
+      <!-- Custom Crop Section -->
+      <div id="customCropSection" class="hidden">
+        <label for="customCropName" class="block text-sm font-medium text-gray-700 mb-2">Custom Crop Name *</label>
+        <input type="text" id="customCropName" placeholder="Enter crop name..." 
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary">
+      </div>
+      
+      <!-- Crop Instance Details -->
+      <div class="space-y-4">
+        <div>
+          <label for="cropStartDate" class="block text-sm font-medium text-gray-700 mb-2">Start Date *</label>
+          <input type="date" id="cropStartDate" 
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary">
+        </div>
+        
+        <div>
+          <label for="cropInstanceName" class="block text-sm font-medium text-gray-700 mb-2">Instance Name</label>
+          <input type="text" id="cropInstanceName" placeholder="Optional custom name for this instance..." 
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary">
+        </div>
+      </div>
+      
+      <!-- Preset Preview -->
+      <div id="presetPreview" class="hidden bg-gray-50 rounded-lg p-4">
+        <h4 class="text-sm font-medium text-gray-700 mb-2">Default Care Settings</h4>
+        <div id="presetDetails" class="text-sm text-gray-600 space-y-1">
+          <!-- Dynamic preset details will be inserted here -->
+        </div>
+      </div>
+      
+      <!-- Action Buttons -->
+      <div class="flex gap-3 pt-4 border-t">
+        <button onclick="funCloseAddCropDrawer()" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 transition-colors">
+          Cancel
+        </button>
+        <button id="saveCropBtn" onclick="funSaveCropInstance()" class="flex-1 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 focus:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors" disabled>
+          Add Crop
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Apply Preset Updates Modal -->
+<div id="applyPresetModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-labelledby="modalTitle" aria-modal="true">
+  <div class="fixed inset-0 bg-gray-900 bg-opacity-50"></div>
+  <div class="fixed inset-0 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-lg w-full max-w-4xl">
+      <div class="p-6 border-b">
+        <div class="flex items-center justify-between">
+          <h3 id="modalTitle" class="text-[1.25rem] leading-[1.75rem] font-semibold text-gray-900">Apply Preset Updates</h3>
+          <button onclick="funClosePresetModal()" class="p-2 rounded-lg hover:bg-gray-100 focus:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors" aria-label="Close modal">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      
+      <div class="p-6 space-y-4">
+        <p class="text-sm text-gray-600">The following crops have newer preset versions available. Choose which updates to apply:</p>
+        
+        <div id="presetUpdatesList" class="space-y-3 max-h-64 overflow-y-auto">
+          <!-- Dynamic preset updates will be inserted here -->
+        </div>
+      </div>
+      
+      <div class="p-6 border-t bg-gray-50 rounded-b-xl">
+        <div class="flex gap-3">
+          <button onclick="funClosePresetModal()" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 transition-colors">
+            Cancel
+          </button>
+          <button onclick="funApplySelectedUpdates()" class="flex-1 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 focus:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors">
+            Apply Selected
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+        </main>
+
+    </div>
+
+    <script id="container-script">
+        lucide.createIcons();
+
+        // Namespacing for Import/Export
+        const APP_PREFIX = window.APP_PREFIX || 'localDB:';
+
+        // Mobile nav toggle
+        (function mobileToggle(){
+            const btn = document.getElementById('mobileMenuBtn');
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('mobileOverlay');
+            if (!btn || !sidebar || !overlay) return;
+            
+            btn.addEventListener('click', () => {
+                const isOpen = !sidebar.classList.contains('hidden');
+                
+                if (isOpen) {
+                    // Close
+                    sidebar.classList.add('hidden');
+                    overlay.classList.add('hidden');
+                    btn.setAttribute('aria-expanded', 'false');
+                } else {
+                    // Open
+                    sidebar.classList.remove('hidden');
+                    overlay.classList.remove('hidden');
+                    btn.setAttribute('aria-expanded', 'true');
+                    // Focus first nav link
+                    const firstLink = sidebar.querySelector('a');
+                    if (firstLink) firstLink.focus();
+                }
+            });
+            
+            // Close on overlay click
+            overlay.addEventListener('click', () => {
+                sidebar.classList.add('hidden');
+                overlay.classList.add('hidden');
+                btn.setAttribute('aria-expanded', 'false');
+                btn.focus();
+            });
+            
+            // Close on Escape
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !sidebar.classList.contains('hidden') && window.innerWidth < 768) {
+                    sidebar.classList.add('hidden');
+                    overlay.classList.add('hidden');
+                    btn.setAttribute('aria-expanded', 'false');
+                    btn.focus();
+                }
+            });
+        }());
+
+        // User management via Auth service if available, else dummy
+        const UserUtils = {
+            getCurrentUser() {
+                if (window.Auth?.getCurrentUser) return window.Auth.getCurrentUser();
+                
+                let currentUserId = localStorage.getItem(APP_PREFIX + 'currentUserId');
+                if (!currentUserId) {
+                    // Default to first farmer user from dummy data
+                    localStorage.setItem(APP_PREFIX + 'currentUserId', 'u-001');
+                    currentUserId = 'u-001';
+                }
+                
+                // Get user from users collection
+                try {
+                    const usersData = localStorage.getItem(APP_PREFIX + 'users');
+                    if (usersData) {
+                        const users = JSON.parse(usersData);
+                        const user = users.find(u => u.id === currentUserId);
+                        return user || null;
+                    }
+                } catch (e) {
+                    console.warn('Error loading user data:', e);
+                }
+                return null;
+            },
+            signOut() {
+                console.log('UserUtils.signOut called on area detail page');
+                
+                if (window.Auth?.signOut) {
+                    console.log('Using Firebase signOut...');
+                    window.Auth.signOut().then(result => {
+                        console.log('Firebase signOut successful:', result);
+                        
+                        // Clear local storage
+                        localStorage.removeItem('localDB:currentUserId');
+                        localStorage.removeItem('app:currentUserId');
+                        localStorage.removeItem(APP_PREFIX + 'currentUserId');
+                        
+                        console.log('Redirecting to auth.html...');
+                        window.location.href = 'auth.html';
+                    }).catch(error => {
+                        console.error('Firebase signOut failed:', error);
+                        
+                        // Clear local storage even if Firebase fails
+                        localStorage.removeItem('localDB:currentUserId');
+                        localStorage.removeItem('app:currentUserId');
+                        localStorage.removeItem(APP_PREFIX + 'currentUserId');
+                        
+                        window.location.href = 'auth.html';
+                    });
+                    return;
+                }
+                
+                console.log('Using fallback signOut...');
+                localStorage.removeItem(APP_PREFIX + 'currentUserId');
+                window.location.href = 'auth.html';
+            },
+            getUserDisplayName(user) {
+                if (!user) return 'Guest';
+                return user.firstName && user.lastName ? `${user.firstName} ${user.lastName}` : (user.firstName || user.lastName || 'User');
+            },
+            getUserInitials(user) {
+                if (!user) return '?';
+                const first = user.firstName?.charAt(0) || '';
+                const last  = user.lastName?.charAt(0)  || '';
+                return (first + last).toUpperCase() || 'U';
+            }
+        };
+
+        // Make UserUtils available globally for data-sync-utils.js
+        window.UserUtils = UserUtils;
+
+        function initializeUserProfile() {
+            const currentUser = UserUtils.getCurrentUser();
+            const userAvatar = document.getElementById('userAvatar');
+            const userName   = document.getElementById('userName');
+            const popoverAvatar = document.getElementById('popoverUserAvatar');
+            const popoverName = document.getElementById('popoverUserName');
+            const popoverEmail = document.getElementById('popoverUserEmail');
+            
+            const initials = UserUtils.getUserInitials(currentUser);
+            const displayName = UserUtils.getUserDisplayName(currentUser);
+            
+            if (userAvatar) userAvatar.textContent = initials;
+            if (userName) userName.textContent = displayName;
+            if (popoverAvatar) popoverAvatar.textContent = initials;
+            if (popoverName) popoverName.textContent = displayName;
+            if (popoverEmail) popoverEmail.textContent = currentUser?.email || '';
+        }
+        initializeUserProfile();
+
+        // Profile popover
+        (function profilePopover(){
+            let popoverVisible = false;
+            const btn = document.getElementById('userProfileButton');
+            const popover = document.getElementById('userProfilePopover');
+            if (!btn || !popover) return;
+            
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                popover.classList.toggle('hidden');
+                popoverVisible = !popoverVisible;
+                btn.setAttribute('aria-expanded', String(popoverVisible));
+                
+                if (popoverVisible) {
+                    // Focus first focusable element in popover
+                    const firstFocusable = popover.querySelector('button');
+                    if (firstFocusable) firstFocusable.focus();
+                }
+            });
+            
+            document.addEventListener('click', (e) => {
+                if (popoverVisible && !popover.contains(e.target) && !btn.contains(e.target)) {
+                    popover.classList.add('hidden');
+                    popoverVisible = false;
+                    btn.setAttribute('aria-expanded', 'false');
+                }
+            });
+            
+            // Close on Escape
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && popoverVisible) {
+                    popover.classList.add('hidden');
+                    popoverVisible = false;
+                    btn.setAttribute('aria-expanded', 'false');
+                    btn.focus();
+                }
+            });
+            
+            document.getElementById('signOutButton')?.addEventListener('click', () => {
+                if (confirm('Are you sure you want to sign out?')) {
+                    UserUtils.signOut();
+                }
+            });
+        }());
+
+        // Import/Export (namespaced)
+        document.getElementById('exportAppData').addEventListener('click', () => {
+            const data = {};
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key && key.startsWith(APP_PREFIX)) {
+                    data[key] = localStorage.getItem(key);
+                }
+            }
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `farm_assistant_data_${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+            
+            // Show success toast
+            showToast('✅ App data exported successfully', 'success');
+        });
+        
+        document.getElementById('importAppData').addEventListener('click', () => {
+            document.getElementById('importFile').click();
+        });
+        
+        document.getElementById('importFile').addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    let importedCount = 0;
+                    
+                    Object.entries(data).forEach(([key, value]) => {
+                        if (key.startsWith(APP_PREFIX)) {
+                            localStorage.setItem(key, value);
+                            importedCount++;
+                        }
+                    });
+                    
+                    if (importedCount > 0) {
+                        showToast(`✅ App data imported successfully (${importedCount} items). Please refresh the page.`, 'success');
+                    } else {
+                        showToast('⚠️ No valid app data found in file.', 'warning');
+                    }
+                } catch (err) {
+                    console.error('Import error:', err);
+                    showToast('❌ Failed to import: Invalid JSON format.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            
+            // Reset file input
+            event.target.value = '';
+        });
+
+    // Simple toast notification system
+    function showToast(message, type = 'info') {
+      // Create toast element without fixed positioning; container handles placement
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-2 rounded-lg shadow-lg text-white text-sm transition-all duration-300 ${
+        type === 'success' ? 'bg-green-600' :
+        type === 'error' ? 'bg-red-600' :
+        type === 'warning' ? 'bg-orange-600' :
+        'bg-blue-600'
+      }`;
+      toast.textContent = message;
+
+      // Inline styles to prevent cascade/layout regressions
+      toast.style.boxSizing = 'border-box';
+      toast.style.display = 'inline-flex';
+      toast.style.alignItems = 'center';
+      toast.style.whiteSpace = 'nowrap';
+      toast.style.overflow = 'hidden';
+      toast.style.textOverflow = 'ellipsis';
+      toast.style.maxWidth = 'calc(100vw - 4rem)';
+      toast.style.pointerEvents = 'auto';
+
+      (function(){
+        let container = document.getElementById('toastContainer');
+        if (!container) {
+          container = document.createElement('div');
+          container.id = 'toastContainer';
+          container.className = 'fixed top-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none px-4 max-w-full';
+          document.body.appendChild(container);
+        }
+        container.appendChild(toast);
+      })();
+
+      // Auto remove after 5 seconds (fade/slide)
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(12px)';
+        setTimeout(() => {
+          if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 300);
+      }, 5000);
+    }
+
+        // Simple hash router (no entity IDs; UI-state params only)
+        const Router = (() => {
+            const pageContent = document.getElementById('pageContent');
+            const sideNav = document.getElementById('sideNav');
+
+            function parseHash(){
+                const h = location.hash || '';
+                const m = h.match(/page=([^&]+)/);
+                const page = m ? m[1] : null;
+                // Collect UI-state params only (view, tab, filter, mode, section)
+                const params = {};
+                (h.split('&').slice(1)).forEach(kv => {
+                    const [k,v] = kv.split('=');
+                    if (['view','tab','filter','mode','section'].includes(k)) {
+                        params[k] = decodeURIComponent(v||'');
+                    }
+                });
+                return { page, params };
+            }
+
+            async function loadPage(pageBase){
+                if (!pageBase) {
+                    pageContent.innerHTML = `
+                        <div class="flex flex-col items-center justify-center min-h-[50vh] text-center space-y-4">
+                            <div class="w-16 h-16 bg-primary/10 rounded-xl flex items-center justify-center">
+                                <i data-lucide="leaf" class="w-8 h-8 text-primary"></i>
+                            </div>
+                            <div class="space-y-2">
+                                <h2 class="text-display-md font-semibold text-gray-900">Welcome to Farm Assistant</h2>
+                                <p class="text-gray-600 max-w-md">Select a page from the sidebar to get started with managing your farming tasks and tracking your crops.</p>
+                            </div>
+                        </div>
+                    `;
+                    lucide.createIcons();
+                    return;
+                }
+                
+                // Show loading state
+                pageContent.innerHTML = `
+                    <div class="flex items-center justify-center min-h-[200px]">
+                        <div class="flex items-center space-x-3 text-gray-600">
+                            <div class="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                            <span>Loading...</span>
+                        </div>
+                    </div>
+                `;
+                
+                // Ensure .html suffix
+                const url = pageBase.endsWith('.html') ? pageBase : `${pageBase}.html`;
+                
+                try {
+                    const res = await fetch(url, { cache: 'no-store' });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const html = await res.text();
+                    pageContent.innerHTML = html;
+                    lucide.createIcons();
+                    
+                    // Allow page to hook UI-state params if it exposes a global
+                    if (window.PageInit?.onParams) {
+                        window.PageInit.onParams(parseHash().params);
+                    }
+                } catch (e) {
+                    console.error('Failed to load page:', url, e);
+                    pageContent.innerHTML = `
+                        <div class="flex flex-col items-center justify-center min-h-[200px] text-center space-y-4">
+                            <div class="w-12 h-12 bg-error/10 rounded-lg flex items-center justify-center">
+                                <i data-lucide="alert-circle" class="w-6 h-6 text-error"></i>
+                            </div>
+                            <div class="space-y-2">
+                                <h3 class="font-semibold text-gray-900">Failed to load page</h3>
+                                <p class="text-gray-600 text-sm">The page "${url}" could not be loaded.</p>
+                                <button onclick="Router.onRoute()" class="text-primary hover:text-primary/80 text-sm font-medium">Try again</button>
+                            </div>
+                        </div>
+                    `;
+                    lucide.createIcons();
+                }
+            }
+
+            function setActive(pageBase){
+                if (!sideNav) return;
+                
+                const links = sideNav.querySelectorAll('a[href]');
+                links.forEach(a => {
+                    const href = a.getAttribute('href') || '';
+                    const target = href.replace(/^#\/?page=/, '').replace(/\.html$/, '');
+                    const current = (pageBase || '').replace(/\.html$/, '');
+                    
+                    if (target && target === current) {
+                        a.classList.add('text-primary', 'bg-primary/5', 'font-semibold');
+                        a.classList.remove('text-gray-700');
+                    } else {
+                        a.classList.remove('text-primary', 'bg-primary/5', 'font-semibold');
+                        a.classList.add('text-gray-700');
+                    }
+                });
+            }
+
+            async function onRoute(){
+                const { page } = parseHash();
+                await loadPage(page);
+                setActive(page);
+            }
+
+            return { onRoute };
+        })();
+
+        // Make Router.onRoute globally accessible for error retry
+        window.Router = Router;
+
+        // Disable router for area detail page - keep static content
+        // window.addEventListener('hashchange', Router.onRoute);
+        // Router.onRoute();
+
+        // Delegated quick actions
+        document.addEventListener('click', (e) => {
+            const el = e.target.closest('[data-action]');
+            if (!el) return;
+            
+            const action = el.getAttribute('data-action');
+            if (window.AppActions && typeof window.AppActions[action] === 'function') {
+                e.preventDefault();
+                try {
+                    window.AppActions[action](el);
+                } catch (err) {
+                    console.error('AppAction error:', action, err);
+                    showToast(`❌ Action "${action}" failed: ${err.message}`, 'error');
+                }
+            } else {
+                el.setAttribute('disabled', 'true');
+                el.setAttribute('title', 'Unavailable');
+                el.classList.add('opacity-50', 'cursor-not-allowed');
+                console.warn('AppAction not available:', action);
+            }
+        });
+    </script>
+
+    
+<script id="page-logic">
+// Simple fallback implementation for Add Crop functionality
+// This ensures the drawer works even if the module imports fail
+
+// Global functions for Add Crop drawer
+function funOpenAddCropDrawer() {
+  console.log('Opening Add Crop drawer...');
+  const drawer = document.getElementById('addCropDrawer');
+  const backdrop = document.getElementById('drawerBackdrop');
+  
+  if (drawer && backdrop) {
+    // Show backdrop
+    backdrop.classList.remove('hidden');
+    
+    // Show drawer with slide-in animation
+    drawer.classList.remove('hidden');
+    drawer.classList.remove('translate-x-full');
+    
+    // Set default date to today
+    const today = new Date().toISOString().split('T')[0];
+    const dateInput = document.getElementById('cropStartDate');
+    if (dateInput) {
+      dateInput.value = today;
+    }
+    
+    // Focus on search input after animation
+    setTimeout(() => {
+      const searchInput = document.getElementById('libraryCropSearch');
+      const list = document.getElementById('libraryCropsList');
+      // Populate library crops list from localStorage
+      try {
+        const key = (window.APP_PREFIX || 'localDB:') + 'libraryCrops';
+        const items = JSON.parse(localStorage.getItem(key) || '[]');
+        if (list && Array.isArray(items)) {
+          list.innerHTML = items.map(it => `<div data-lib-id="${it.id}" class="p-2 rounded hover:bg-gray-50 cursor-pointer">${(it.nameEn||it.name||'Unnamed')}</div>`).join('');
+        }
+      } catch (e) {
+        console.warn('Failed to populate library crops', e);
+      }
+      if (searchInput) {
+        searchInput.focus();
+      }
+    }, 300);
+    
+    console.log('Drawer opened successfully');
+  } else {
+    console.error('Add Crop drawer or backdrop not found');
+  }
+}
+
+function funCloseAddCropDrawer() {
+  console.log('Closing Add Crop drawer...');
+  const drawer = document.getElementById('addCropDrawer');
+  const backdrop = document.getElementById('drawerBackdrop');
+  
+  if (drawer && backdrop) {
+    // Hide drawer with slide-out animation
+    drawer.classList.add('translate-x-full');
+    
+    // Hide backdrop
+    backdrop.classList.add('hidden');
+    
+    // Hide drawer after animation completes
+    setTimeout(() => {
+      drawer.classList.add('hidden');
+    }, 300);
+    
+    console.log('Drawer closed successfully');
+  }
+}
+
+function funSaveCropInstance() {
+  console.log('Save crop instance clicked');
+  // Collect form values
+  const cropType = document.querySelector('input[name="cropType"]:checked')?.value || 'library';
+  const libraryCropId = cropType === 'library' ? (document.getElementById('libraryCropSearch')?.dataset.selectedId || null) : null;
+  const customName = document.getElementById('customCropName')?.value?.trim() || null;
+  const startDate = document.getElementById('cropStartDate')?.value;
+  const instanceName = document.getElementById('cropInstanceName')?.value?.trim() || null;
+
+  // Basic validation
+  if (!startDate) {
+    showToast('❌ Start date is required', 'error');
+    return;
+  }
+
+  // Resolve areaId (try multiple sources). If none found, attempt safe fallback to first area in storage.
+  let resolvedAreaId = (window.currentAreaId || document.getElementById('areaName')?.dataset.areaId) || null;
+  // If we auto-assign, capture the area name to include in the success toast (avoid double toasts)
+  let autoAssignedAreaName = null;
+  if (!resolvedAreaId) {
+    try {
+      const areasKey = (window.APP_PREFIX || 'localDB:') + 'areas';
+      const areas = JSON.parse(localStorage.getItem(areasKey) || '[]');
+      if (Array.isArray(areas) && areas.length > 0) {
+        resolvedAreaId = areas[0].id;
+        autoAssignedAreaName = areas[0].name || areas[0].id || null;
+        // Do not show a separate warning toast here; combine with the success toast below
+      }
+    } catch (e) {
+      console.warn('Error reading areas for fallback', e);
+    }
+  }
+
+  // Build payload
+  const payload = {
+    areaId: resolvedAreaId,
+    startDate: startDate,
+    name: instanceName || customName || (libraryCropId ? 'Library Crop' : 'New Crop'),
+    custom: cropType === 'custom',
+    libraryCropId: libraryCropId
+  };
+
+  (async () => {
+    try {
+      let api = null;
+      try {
+        api = await import('./area_detail-logic.js');
+      } catch (e) {
+        console.warn('Dynamic import failed, falling back to global', e);
+        api = window.areaDetailLogic || null;
+      }
+
+      if (!api || !api.createCropInstance) {
+        // Fallback: save directly to localStorage using same schema
+        const now = new Date().toISOString();
+        const id = 'ci-' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+        const instance = {
+          id,
+          userId: null,
+          areaId: payload.areaId,
+          libraryCropId: payload.libraryCropId || null,
+          custom: !!payload.custom,
+          name: payload.name,
+          startDate: payload.startDate,
+          appliedTemplateVersion: null,
+          overrides: [],
+          daysToMaturity: null,
+          stage: null,
+          notes: null,
+          createdAt: now,
+          updatedAt: now
+        };
+  const key = (window.APP_PREFIX || 'localDB:') + 'cropInstances';
+  const existing = JSON.parse(localStorage.getItem(key) || '[]');
+  existing.push(instance);
+  localStorage.setItem(key, JSON.stringify(existing));
+  const msg = autoAssignedAreaName ? `✅ Crop added — auto-assigned to "${autoAssignedAreaName}"` : '✅ Crop added';
+  showToast(msg, 'success');
+      } else {
+        const res = await api.createCropInstance(payload);
+        if (res && res.success) {
+          const msg = autoAssignedAreaName ? `✅ Crop added — auto-assigned to "${autoAssignedAreaName}"` : '✅ Crop added';
+          showToast(msg, 'success');
+        } else {
+          showToast('❌ Failed to add crop', 'error');
+        }
+      }
+    } catch (err) {
+      console.error('Save crop error', err);
+      showToast('❌ Failed to add crop', 'error');
+    } finally {
+      funCloseAddCropDrawer();
+      // Optionally refresh the crop list if function exists
+      try { if (typeof funLoadCropInstances === 'function') funLoadCropInstances(); } catch (e) { /* ignore */ }
+    }
+  })();
+}
+
+function funNavigateToField() {
+  console.log('Navigate to field clicked');
+  window.location.href = 'fields_list.html';
+}
+
+function funNavigateToCropInstance(cropInstanceId) {
+  console.log('Navigate to crop instance:', cropInstanceId);
+}
+
+function funEditCropInstance(cropInstanceId) {
+  console.log('Edit crop instance:', cropInstanceId);
+}
+
+function funClosePresetModal() {
+  const modal = document.getElementById('applyPresetModal');
+  if (modal) {
+    modal.classList.add('hidden');
+  }
+}
+
+function funApplySelectedUpdates() {
+  console.log('Apply selected updates clicked');
+  funClosePresetModal();
+}
+
+function funMarkAllWatered() {
+  console.log('Mark all watered clicked');
+  (async () => {
+    try {
+      const areaId = window.currentAreaId || document.getElementById('areaName')?.dataset.areaId;
+      if (!areaId) {
+        showToast('❌ Unable to determine area. Open this page from an Area link.', 'error');
+        return;
+      }
+
+      // Prefer canonical implementation if available
+      let logic = null;
+      try {
+        logic = await import('./area_detail-logic.js');
+      } catch (e) {
+        console.warn('area_detail-logic import failed, will use local fallback', e);
+        logic = window.areaDetailLogic || null;
+      }
+
+      // We expect a taskType id for watering; common id used in app is 'ttype-watering'
+      const wateringTaskTypeId = 'ttype-watering';
+
+      if (logic && typeof logic.bulkMarkTasksComplete === 'function') {
+        const res = await logic.bulkMarkTasksComplete(areaId, wateringTaskTypeId);
+        if (res && res.success) {
+          showToast(`✅ Marked ${res.completedCount || 0} watering tasks as completed`, 'success');
+        } else {
+          showToast(`⚠️ ${res && res.message ? res.message : 'No tasks marked.'}`, 'warning');
+        }
+        try { if (typeof funLoadCropInstances === 'function') funLoadCropInstances(); } catch (e) {}
+        return;
+      }
+
+      // Local fallback: mark matching taskOccurrences completed and add logs
+      const cropKey = (window.APP_PREFIX || 'localDB:') + 'cropInstances';
+      const occKey = (window.APP_PREFIX || 'localDB:') + 'taskOccurrences';
+      const templatesKey = (window.APP_PREFIX || 'localDB:') + 'taskTemplates';
+      const typesKey = (window.APP_PREFIX || 'localDB:') + 'taskTypes';
+      const logsKey = (window.APP_PREFIX || 'localDB:') + 'logs';
+
+      const cropInstances = JSON.parse(localStorage.getItem(cropKey) || '[]').filter(ci => String(ci.areaId) === String(areaId));
+      if (!cropInstances || cropInstances.length === 0) {
+        showToast('✅ No crop instances in this area to update', 'success');
+        return;
+      }
+
+      const ciIds = new Set(cropInstances.map(ci => ci.id));
+      const occurrences = JSON.parse(localStorage.getItem(occKey) || '[]');
+      const templates = JSON.parse(localStorage.getItem(templatesKey) || '[]');
+      const types = JSON.parse(localStorage.getItem(typesKey) || '[]');
+      const logs = JSON.parse(localStorage.getItem(logsKey) || '[]');
+
+      // Determine which template ids correspond to watering task type
+      const wateringTypeIds = new Set(types.filter(t => t.id === wateringTaskTypeId).map(t => t.id));
+      // If taskTemplates reference taskTypeId, collect those templates
+      const wateringTemplateIds = new Set(templates.filter(t => wateringTypeIds.has(t.taskTypeId)).map(t => t.id));
+
+      // If types or templates not present, we also attempt to match by template.taskTypeId === 'ttype-watering' or template.name contains 'water'
+      if (wateringTemplateIds.size === 0) {
+        templates.forEach(t => {
+          if ((t.taskTypeId && t.taskTypeId === wateringTaskTypeId) || (t.name && /water/i.test(t.name))) {
+            wateringTemplateIds.add(t.id);
+          }
+        });
+      }
+
+      const allowedStatus = new Set(['status-planned','status-due','status-overdue']);
+      const now = new Date().toISOString();
+      let updatedCount = 0;
+
+      const nextOccurrences = occurrences.map(o => {
+        if (!ciIds.has(o.cropInstanceId)) return o;
+        if (!allowedStatus.has(o.statusId)) return o;
+        if (wateringTemplateIds.size > 0) {
+          if (!wateringTemplateIds.has(o.templateId)) return o;
+        } else {
+          // If no template hint, try to match by template name or occurrence properties
+          const tmpl = templates.find(t => t.id === o.templateId) || {};
+          if (!(tmpl.name && /water/i.test(tmpl.name))) return o;
+        }
+
+        updatedCount++;
+        return {
+          ...o,
+          statusId: 'status-completed',
+          lastCompletedAt: now,
+          updatedAt: now
+        };
+      });
+
+      if (updatedCount > 0) {
+        // Save occurrences and append logs
+        localStorage.setItem(occKey, JSON.stringify(nextOccurrences));
+
+        const newLogs = [];
+        for (const o of nextOccurrences.filter(o => o.statusId === 'status-completed' && ciIds.has(o.cropInstanceId))) {
+          newLogs.push({
+            id: 'log-' + Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+            userId: null,
+            taskOccurrenceId: o.id,
+            cropInstanceId: o.cropInstanceId,
+            action: 'completed',
+            timestamp: now,
+            quantity: null,
+            unitId: null,
+            notes: null,
+            photoIds: [],
+            skipReasonId: null,
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+
+        localStorage.setItem(logsKey, JSON.stringify([...logs, ...newLogs]));
+        showToast(`✅ Marked ${updatedCount} watering tasks as completed`, 'success');
+      } else {
+        showToast('✅ No watering tasks due or planned for crops in this area', 'success');
+      }
+
+      try { if (typeof funLoadCropInstances === 'function') funLoadCropInstances(); } catch (e) {}
+    } catch (err) {
+      console.error('funMarkAllWatered error', err);
+      showToast('❌ Failed to mark watering tasks', 'error');
+    }
+  })();
+}
+
+// Render crop instances list, counts and pending task count for current area
+function funLoadCropInstances() {
+  try {
+    const areaId = window.currentAreaId || document.getElementById('areaName')?.dataset.areaId;
+    if (!areaId) return;
+
+    const key = (window.APP_PREFIX || 'localDB:') + 'cropInstances';
+    const items = JSON.parse(localStorage.getItem(key) || '[]').filter(ci => String(ci.areaId) === String(areaId));
+
+    const listEl = document.getElementById('cropInstancesList');
+    const emptyEl = document.getElementById('emptyCropsState');
+    const countEl = document.getElementById('cropInstanceCount');
+    const pendingEl = document.getElementById('pendingTaskCount');
+
+    // Render list
+    if (listEl) {
+      if (!items || items.length === 0) {
+        listEl.innerHTML = '';
+        if (emptyEl) emptyEl.classList.remove('hidden');
+      } else {
+        if (emptyEl) emptyEl.classList.add('hidden');
+        listEl.innerHTML = items.map(ci => `
+          <div class="bg-white border rounded-lg p-4 flex items-center justify-between">
+            <div>
+              <div class="font-semibold">${ci.name || 'Unnamed'}</div>
+              <div class="text-sm text-gray-600">Started: ${ci.startDate ? ci.startDate.split('T')[0] : '—'}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    if (countEl) countEl.textContent = String(items.length || 0);
+
+    // Compute pending tasks count for this area's crop instances
+    try {
+      const occKey = (window.APP_PREFIX || 'localDB:') + 'taskOccurrences';
+      const occ = JSON.parse(localStorage.getItem(occKey) || '[]');
+      const ciIds = new Set(items.map(i => i.id));
+      const pending = (occ || []).filter(o => ciIds.has(o.cropInstanceId) && ['status-planned','status-due','status-overdue'].includes(o.statusId)).length;
+      if (pendingEl) pendingEl.textContent = String(pending || 0);
+    } catch (e) {
+      if (pendingEl) pendingEl.textContent = '0';
+    }
+  } catch (err) {
+    console.error('funLoadCropInstances error', err);
+  }
+}
+
+// Make functions globally accessible
+window.funOpenAddCropDrawer = funOpenAddCropDrawer;
+window.funCloseAddCropDrawer = funCloseAddCropDrawer;
+window.funSaveCropInstance = funSaveCropInstance;
+window.funNavigateToField = funNavigateToField;
+window.funNavigateToCropInstance = funNavigateToCropInstance;
+window.funEditCropInstance = funEditCropInstance;
+window.funClosePresetModal = funClosePresetModal;
+window.funApplySelectedUpdates = funApplySelectedUpdates;
+
+// Add event listeners for buttons
+document.addEventListener('DOMContentLoaded', () => {
+  console.log('DOM Content Loaded - setting up event listeners');
+  
+  // Add crop button event listener
+  const addCropBtn = document.getElementById('addCropBtn');
+  if (addCropBtn) {
+    console.log('Found Add Crop button, adding event listener');
+    addCropBtn.addEventListener('click', funOpenAddCropDrawer);
+  } else {
+    console.error('Add Crop button not found');
+  }
+  
+  // Mark all watered button event listener
+  const markAllWateredBtn = document.getElementById('markAllWateredBtn');
+  if (markAllWateredBtn) {
+    markAllWateredBtn.addEventListener('click', funMarkAllWatered);
+  }
+  
+  // Apply preset updates button event listener
+  const applyPresetUpdatesBtn = document.getElementById('applyPresetUpdatesBtn');
+  if (applyPresetUpdatesBtn) {
+    applyPresetUpdatesBtn.addEventListener('click', () => {
+      const modal = document.getElementById('applyPresetModal');
+      if (modal) {
+        modal.classList.remove('hidden');
+      }
+    });
+  }
+  
+  // Drawer backdrop click listener
+  const drawerBackdrop = document.getElementById('drawerBackdrop');
+  if (drawerBackdrop) {
+    drawerBackdrop.addEventListener('click', funCloseAddCropDrawer);
+  }
+  
+  // Initialize basic page state
+  const areaName = document.getElementById('areaName');
+  const fieldBreadcrumb = document.getElementById('fieldBreadcrumb');
+
+  // Resolve active area: prefer URL param -> window.currentAreaId -> dataset on #areaName -> fallback to first area in storage
+  (function resolveAndRenderArea(){
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      let areaIdFromUrl = params.get('areaId') || null;
+      let resolved = areaIdFromUrl || window.currentAreaId || (areaName && areaName.dataset && areaName.dataset.areaId) || null;
+
+      if (!resolved) {
+        const areasKey = (window.APP_PREFIX || 'localDB:') + 'areas';
+        const areas = JSON.parse(localStorage.getItem(areasKey) || '[]');
+        if (Array.isArray(areas) && areas.length > 0) {
+          resolved = areas[0].id;
+          // Set a dataset so other code can read it
+          if (areaName) areaName.dataset.areaId = resolved;
+        }
+      }
+
+      if (!resolved) {
+        // No areas exist — show helpful message in place of the page content
+        const main = document.getElementById('pageContent');
+        if (main) {
+          main.innerHTML = `
+            <div class="max-w-3xl mx-auto text-center py-24">
+              <div class="text-error mb-4">❌ Unable to determine area.</div>
+              <p class="text-gray-600 mb-6">Open this page from an Area link or create an area first from "My Fields".</p>
+              <a href="fields_list.html" class="inline-block px-4 py-2 bg-primary text-white rounded">Go to My Fields</a>
+            </div>
+          `;
+        }
+        return;
+      }
+
+      // Store resolved id on window for other helpers
+      window.currentAreaId = resolved;
+
+      // Render area name and breadcrumb if possible
+      try {
+        const areasKey = (window.APP_PREFIX || 'localDB:') + 'areas';
+        const areas = JSON.parse(localStorage.getItem(areasKey) || '[]');
+        const found = (Array.isArray(areas) ? areas.find(a => a.id === resolved) : null) || null;
+        if (areaName) areaName.textContent = found ? (found.name || found.id) : 'Area';
+        if (fieldBreadcrumb) fieldBreadcrumb.textContent = found ? (found.fieldName || found.field || '') : '';
+      } catch (e) {
+        console.warn('Error rendering area header', e);
+      }
+
+      // Load crop instances for this area
+      try { if (typeof funLoadCropInstances === 'function') funLoadCropInstances(); } catch (e) { /* ignore */ }
+    } catch (err) {
+      console.error('Error resolving area:', err);
+    }
+  })();
+
+  console.log('Basic initialization complete');
+
+  // Wire Add Crop form behavior: enable Save when required fields are present
+  (function wireAddCropForm(){
+    const saveBtn = document.getElementById('saveCropBtn');
+    const startDateEl = document.getElementById('cropStartDate');
+    const customNameEl = document.getElementById('customCropName');
+    const instanceNameEl = document.getElementById('cropInstanceName');
+    const librarySearchEl = document.getElementById('libraryCropSearch');
+    const libraryList = document.getElementById('libraryCropsList');
+    const customSection = document.getElementById('customCropSection');
+    const librarySection = document.getElementById('libraryCropSection');
+
+    if (!saveBtn) return;
+
+    function getSelectedType() {
+      return document.querySelector('input[name="cropType"]:checked')?.value || 'library';
+    }
+
+    function updateSaveState() {
+      const type = getSelectedType();
+      const hasDate = !!(startDateEl && startDateEl.value);
+      let valid = false;
+      if (!hasDate) valid = false;
+      else if (type === 'custom') {
+        valid = !!(customNameEl && customNameEl.value && customNameEl.value.trim());
+      } else {
+        // library: either a selected library crop or an instance name
+        const libSelected = !!(librarySearchEl && librarySearchEl.dataset && librarySearchEl.dataset.selectedId);
+        const instName = !!(instanceNameEl && instanceNameEl.value && instanceNameEl.value.trim());
+        valid = libSelected || instName;
+      }
+      saveBtn.disabled = !valid;
+    }
+
+    // Toggle sections when crop type changes
+    document.querySelectorAll('input[name="cropType"]').forEach(r => r.addEventListener('change', (e) => {
+      const v = e.target.value;
+      if (v === 'custom') {
+        customSection?.classList.remove('hidden');
+        librarySection?.classList.add('hidden');
+      } else {
+        customSection?.classList.add('hidden');
+        librarySection?.classList.remove('hidden');
+      }
+      // clear selection when switching
+      if (librarySearchEl) librarySearchEl.dataset.selectedId = '';
+      updateSaveState();
+    }));
+
+    // Inputs that affect validity
+    [startDateEl, customNameEl, instanceNameEl].forEach(el => {
+      if (!el) return;
+      el.addEventListener('input', updateSaveState);
+    });
+
+    // When user types in library search, clear any previous selection
+    if (librarySearchEl) {
+      librarySearchEl.addEventListener('input', () => {
+        delete librarySearchEl.dataset.selectedId;
+        updateSaveState();
+      });
+    }
+
+    // Delegate click to choose a library crop (items should have data-lib-id)
+    if (libraryList) {
+      libraryList.addEventListener('click', (ev) => {
+        const item = ev.target.closest('[data-lib-id]');
+        if (!item) return;
+        const id = item.getAttribute('data-lib-id');
+        if (librarySearchEl) {
+          librarySearchEl.value = item.textContent.trim();
+          librarySearchEl.dataset.selectedId = id;
+        }
+        // mark selected visual state
+        libraryList.querySelectorAll('[data-lib-id]').forEach(n => n.classList.remove('bg-primary/10'));
+        item.classList.add('bg-primary/10');
+        updateSaveState();
+      });
+    }
+
+    // Initialize state
+    updateSaveState();
+  }());
+});
+</script>
+
+<!-- Original module script (commented out for debugging)
+<script id="page-logic-module" type="module">
+try {
+import { 
+  getAreaById, 
+  getFieldById, 
+  getCropInstancesByAreaId, 
+  getLibraryCrops, 
+  getUpcomingTasksByAreaId,
+  createCropInstance, 
+  updateCropInstance,
+  bulkMarkTasksComplete,
+  getTaskTemplateById,
+  getUserPreferences
+} from './area_detail-logic.js';
+} catch (error) {
+  console.error('Failed to load area_detail-logic.js:', error);
+  // Fallback implementations are already loaded above
+}
+// End of original module script -->
+</script>
+
+</body>
+
+</html>
