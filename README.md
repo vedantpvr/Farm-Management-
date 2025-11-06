@@ -1,4 +1,4 @@
-# P1-Farm-Diary
+# Farm Management
 
 I want an app where i can note down my fields and what crops i grow there. if i add coconut trees in one area, i should be able to also add bananas, papayas, or vegetables in the same space. the app should help me plan what work is needed for each crop, like watering, adding fertilizer, spraying medicine for pests, cleaning weeds in between rows, and harvesting. i want it to show me what work is due today, what is coming this week, and also allow me to tick things done. if i do something like spraying or watering, i want to quickly write how much i gave, maybe even add a photo, so i can check later. i should be able to see a simple calendar of my farming tasks and also a small guide that tells me the usual needs for common crops like coconut, banana, papaya, tomato. it should not be complicated — just a few buttons to add crops, see tasks, add notes, and get reminders. most important is it should be simple to use on phone, even offline, with tamil and english words so any farmer can use it easily.
 
